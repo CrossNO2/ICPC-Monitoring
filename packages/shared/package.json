@@ -1,0 +1,15 @@
+{
+  "name": "@icpc/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cf/*": "./src/cf/*.ts",
+    "./cf/*.ts": "./src/cf/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
+  }
+}

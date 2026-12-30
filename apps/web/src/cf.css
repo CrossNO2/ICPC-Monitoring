@@ -1,0 +1,463 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+
+  /* Custom easing tokens (Emil Design Eng / Animate standards) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  /* Surfaces - crisp Codeforces-faithful Light Mode */
+  --bg-page: #f4f6f8;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f3f5f8;
+  --bg-row-alt: #f8f9fb;
+  --bg-row-hover: #ecf1f7;
+  --border-subtle: #d5dce5;
+  --border-strong: #b8c3d1;
+
+  /* Switch OFF track (WCAG 1.4.11 >= 3:1 against both white knob and white popover) */
+  --switch-track-off: #728096;
+
+  /* Typography & Ink (contrast >= 4.5:1) */
+  --text-primary: #141821;
+  --text-secondary: #475569;
+  --text-muted: #58657a;
+
+  /* Brand - ITIS Navy Blue */
+  --brand: #1b4d8c;
+  --brand-hover: #143b6b;
+  --brand-solid: #1b4d8c;
+  --brand-solid-hover: #143b6b;
+  --brand-soft: #eaf2fb;
+  --brand-ink: #153d70;
+
+  /* Semantic Problem Cell Colors (ICPC PTIT / DOMjudge palette, WCAG AA >= 4.5:1) */
+  --cell-ac-bg: #60e760;
+  --cell-ac-border: #1e871e;
+  --cell-ac-text: #000000;
+  --cell-ac-time: #000000;
+
+  --cell-fts-bg: #1daa1d;
+  --cell-fts-border: #116611;
+  --cell-fts-text: #000000;
+  --cell-fts-time: #000000;
+
+  --cell-reject-bg: #e87272;
+  --cell-reject-border: #a83232;
+  --cell-reject-text: #000000;
+
+  --cell-partial-text: #1e293b;
+  --cell-partial-time: #475569;
+  --cell-partial-legend-border: #64748b;
+
+  /* Testing (Purple pulse - non-frozen live only) */
+  --cell-testing-bg: #f3efff;
+  --cell-testing-ring: #6d28d9;
+  --cell-testing-text: #4c1d95;
+
+  /* Frozen pending ('?', '-k ?', '60 ?') */
+  --cell-frozen-bg: #edf4ff;
+  --cell-frozen-border: #3b82f6;
+  --cell-frozen-text: #1d4ed8;
+  --cell-frozen-sub: #1e40af;
+
+  /* Resolver active focus & suspense beat (harmonized warm amber hue) */
+  --resolver-row-bg: #fffbeb;
+  --resolver-row-ring: #b45309;
+  --resolver-row-text: #92400e;
+  --resolver-cell-suspense: #fde68a;
+  --resolver-suspense-text: #78350f;
+
+  /* Transient cell flash overlays */
+  --cell-flash-ac: #22c55e;
+  --cell-flash-reject: #ef4444;
+
+  /* Status dots & error */
+  --status-live: #0f6e32;
+  --status-live-bg: #e8f7ee;
+  --status-warn: #b45309;
+  --status-error: #b42318;
+  --status-error-bg: #fef2f2;
+  --status-error-border: #f5bcbc;
+
+  /* Shadow - soft realistic offset */
+  --shadow-popover: 0 10px 28px -6px rgba(15, 23, 42, 0.14), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
+  --shadow-bar: 0 12px 32px -8px rgba(15, 23, 42, 0.18), 0 2px 6px -1px rgba(15, 23, 42, 0.08);
+  --shadow-sticky-edge: 4px 0 8px -4px rgba(15, 23, 42, 0.12);
+}
+
+html.dark {
+  color-scheme: dark;
+
+  /* Broadcast-grade clean Dark Mode */
+  --bg-page: #0d1117;
+  --bg-surface: #131922;
+  --bg-subtle: #18202c;
+  --bg-row-alt: #161e2a;
+  --bg-row-hover: #1f2b3d;
+  --border-subtle: #263142;
+  --border-strong: #3b4a61;
+
+  /* Switch OFF track (>= 3.25:1 vs dark popover, 5.43:1 vs white knob) */
+  --switch-track-off: #5b6b82;
+
+  --text-primary: #e8edf5;
+  --text-secondary: #a8b4c7;
+  --text-muted: #8d9cb3;
+
+  /* Links/accents >= 6.4:1 on dark bg; Solid buttons >= 5.17:1 with white ink */
+  --brand: #60a5fa;
+  --brand-hover: #93c5fd;
+  --brand-solid: #2563eb;
+  --brand-solid-hover: #1d4ed8;
+  --brand-soft: #172840;
+  --brand-ink: #bfdbfe;
+
+  --cell-ac-bg: #60e760;
+  --cell-ac-border: #47d147;
+  --cell-ac-text: #000000;
+  --cell-ac-time: #000000;
+
+  --cell-fts-bg: #1daa1d;
+  --cell-fts-border: #1daa1d;
+  --cell-fts-text: #000000;
+  --cell-fts-time: #000000;
+
+  --cell-reject-bg: #e87272;
+  --cell-reject-border: #e87272;
+  --cell-reject-text: #000000;
+
+  --cell-partial-text: #e2e8f0;
+  --cell-partial-time: #94a3b8;
+  --cell-partial-legend-border: #7c8da6;
+
+  --cell-testing-bg: #25164a;
+  --cell-testing-ring: #a78bfa;
+  --cell-testing-text: #ede9fe;
+
+  --cell-frozen-bg: #13233e;
+  --cell-frozen-border: #3b82f6;
+  --cell-frozen-text: #93c5fd;
+  --cell-frozen-sub: #bfdbfe;
+
+  --resolver-row-bg: #29200e;
+  --resolver-row-ring: #f59e0b;
+  --resolver-row-text: #fbbf24;
+  --resolver-cell-suspense: #78350f;
+  --resolver-suspense-text: #fef3c7;
+
+  --cell-flash-ac: #4ade80;
+  --cell-flash-reject: #ef4444;
+
+  --status-live: #4ade80;
+  --status-live-bg: #0f291c;
+  --status-warn: #fbbf24;
+  --status-error: #fca5a5;
+  --status-error-bg: #2b1418;
+  --status-error-border: #7f1d1d;
+
+  --shadow-popover: 0 14px 36px -6px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-bar: 0 16px 40px -8px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-sticky-edge: 4px 0 10px -4px rgba(0, 0, 0, 0.45);
+}
+
+@layer base {
+  html {
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    scroll-padding-top: 108px;
+    scroll-padding-bottom: 180px;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      scroll-padding-top: 72px;
+      scroll-padding-bottom: 140px;
+    }
+  }
+
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+  }
+
+  /* Hide all scrollbars across browsers while keeping vertical & horizontal scroll functional */
+  html,
+  body,
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  ::selection {
+    background-color: var(--brand-soft);
+    color: var(--brand-ink);
+  }
+}
+
+@layer components {
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums-strict {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Interactive button tactile press feedback (Emil Design Eng) */
+  .btn-press {
+    touch-action: manipulation;
+    transition:
+      transform 140ms var(--ease-out),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      opacity 150ms ease;
+  }
+
+  .btn-press:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  /* Popover origin-aware entry */
+  .popover-surface {
+    transform-origin: top right;
+    transition:
+      transform 160ms var(--ease-out),
+      opacity 160ms var(--ease-out);
+    box-shadow: var(--shadow-popover);
+  }
+
+  @starting-style {
+    .popover-surface {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+
+  /* Scoreboard rows & sticky columns inherit hover bg cleanly */
+  .row-even {
+    background-color: var(--bg-surface);
+  }
+
+  .row-odd {
+    background-color: var(--bg-row-alt);
+  }
+
+  .row-resolver-active {
+    background-color: var(--resolver-row-bg);
+  }
+
+  /* H5 Fix: Zero-CLS active row highlight using inset box-shadow (no 3px vertical jump!) */
+  .row-resolver-active > td {
+    box-shadow:
+      inset 0 2px 0 0 var(--resolver-row-ring),
+      inset 0 -2px 0 0 var(--resolver-row-ring);
+  }
+
+  .sticky-edge {
+    box-shadow: var(--shadow-sticky-edge);
+  }
+
+  .row-resolver-active > td.sticky-edge {
+    box-shadow:
+      var(--shadow-sticky-edge),
+      inset 0 2px 0 0 var(--resolver-row-ring),
+      inset 0 -2px 0 0 var(--resolver-row-ring);
+  }
+
+  /* Elevated climbing row during Resolver GPU WAAPI climb (above body sticky cols, below thead z-20) */
+  .row-climbing {
+    position: relative;
+    z-index: 15;
+    background-color: var(--resolver-row-bg);
+    filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.18));
+    will-change: transform;
+  }
+
+  html.dark .row-climbing {
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.55));
+  }
+
+  .row-climbing > td {
+    box-shadow:
+      inset 0 2px 0 0 var(--status-live),
+      inset 0 -2px 0 0 var(--status-live);
+  }
+
+  .row-climbing > td.sticky-edge {
+    box-shadow:
+      var(--shadow-sticky-edge),
+      inset 0 2px 0 0 var(--status-live),
+      inset 0 -2px 0 0 var(--status-live);
+  }
+
+  .sticky-col {
+    background-color: inherit;
+  }
+
+  .table-scroll-area {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .table-scroll-area::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  /* Prevent casual text selection on non-input scoreboard chrome */
+  .select-guard {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+/* Hover states gated to fine pointers (no sticky touch hovers) */
+@media (hover: hover) and (pointer: fine) {
+  .row-hoverable:not(.row-resolver-active):hover {
+    background-color: var(--bg-row-hover);
+  }
+
+  .link-cf:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+/* Purple pulsing overlay for active TESTING cell - border + soft tint keeping text >= 4.5:1 */
+@keyframes testingPulseOpacity {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.cell-testing-pulse::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 4px;
+  border: 1.5px solid var(--cell-testing-ring);
+  background-color: color-mix(in srgb, var(--cell-testing-ring) 18%, transparent);
+  pointer-events: none;
+  animation: testingPulseOpacity 1.15s var(--ease-in-out) infinite;
+}
+
+/* Newly AC / score-increased crisp flash highlight (GPU opacity overlay) */
+@keyframes cellFlashFade {
+  0% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.cell-just-updated::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--cell-flash-ac);
+  pointer-events: none;
+  animation: cellFlashFade 1250ms var(--ease-out) forwards;
+}
+
+.cell-just-rejected::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--cell-flash-reject);
+  pointer-events: none;
+  animation: cellFlashFade 900ms var(--ease-out) forwards;
+}
+
+/* Static target border for next '?' cell (via ::after so it never collides with row inset shadow) */
+.cell-resolver-target::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 4px;
+  border: 2px solid var(--resolver-row-ring);
+  pointer-events: none;
+}
+
+/* B1 Fix: 420ms = 2.38 Hz (safely below WCAG 2.3.1 3 Hz threshold!) */
+@keyframes resolverSuspensePulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.cell-resolver-suspense::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 4px;
+  border: 2px solid var(--resolver-row-ring);
+  pointer-events: none;
+  animation: resolverSuspensePulse 420ms var(--ease-in-out) infinite;
+}
+
+/* Respect prefers-reduced-motion: gentler static state, drop pulsing/movement */
+@media (prefers-reduced-motion: reduce) {
+  .cell-testing-pulse::after {
+    animation: none;
+    opacity: 0.85;
+  }
+  .cell-just-updated::before,
+  .cell-just-rejected::before {
+    animation-duration: 200ms;
+  }
+  .cell-resolver-suspense::after {
+    animation: none;
+    opacity: 1;
+  }
+  .btn-press:active:not(:disabled) {
+    transform: none;
+  }
+  .popover-surface {
+    transition: opacity 120ms ease;
+  }
+  @starting-style {
+    .popover-surface {
+      opacity: 0;
+      transform: none;
+    }
+  }
+}
+
+/* Ensure native selects look clean in dark mode on Windows */
+select {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}

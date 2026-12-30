@@ -1,0 +1,24 @@
+{
+  "name": "@icpc/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "cd ../.. && tsx watch apps/server/src/index.ts",
+    "start": "cd ../.. && tsx apps/server/src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@icpc/shared": "0.1.0",
+    "express": "^4.21.2",
+    "ws": "^8.18.0",
+    "zod": "^4.6.7",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/ws": "^8.5.13"
+  }
+}

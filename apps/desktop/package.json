@@ -1,0 +1,10 @@
+{
+  "name": "@icpc/desktop", "version": "0.1.0", "private": true,
+  "description":"Onsite contest workspace with transparent proctor observation",
+  "author":"ICPC Monitoring contributors",
+  "main": "dist/main.js",
+  "scripts": {"dev":"npm run build && electron .", "start":"electron .", "typecheck":"tsc --noEmit", "test":"tsx --test test/*.test.ts", "build":"tsc && node build.cjs", "package":"npm run build && electron-builder --publish never"},
+  "dependencies":{"ws":"^8.18.0"},
+  "devDependencies":{"@icpc/shared":"*","@types/node":"^22.10.0","@types/ws":"^8.5.13","electron":"45.8.2","electron-builder":"^26.18.0","tsx":"^4.19.0","typescript":"^5.7.0"},
+  "build":{"appId":"org.icpc.monitoring","productName":"ICPC Monitoring","directories":{"output":"release"},"files":["dist/**/*","ui/**/*","package.json"],"win":{"target":["dir","portable"]},"mac":{"target":["dmg","zip"],"category":"public.app-category.education","extendInfo":{"NSScreenCaptureUsageDescription":"Share a selected display with your contest proctor after explicit consent."}},"linux":{"target":["AppImage"]}}
+}
