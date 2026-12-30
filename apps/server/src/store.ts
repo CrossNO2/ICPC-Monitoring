@@ -31,7 +31,7 @@ export class Store {
   state:State = {version:1,rooms:[],users:[],sessions:[],alerts:[],audit:[],events:[]};
   private tail:Promise<unknown> = Promise.resolve();
   constructor(readonly directory:string) {}
-  async init(username:string,password:string) {
+  async init(username?:string,password?:string) {
     await mkdir(this.directory,{recursive:true,mode:0o700});
     try {
       const value = JSON.parse(await readFile(join(this.directory,'state.json'),'utf8'));
@@ -47,17 +47,30 @@ export class Store {
       for(const alert of this.state.alerts)if(users.get(alert.studentId)?.roomId!==alert.roomId)throw new Error('Invalid stored alert relationship');
       for(const event of this.state.events)if(users.get(event.studentId)?.role!=='student')throw new Error('Invalid stored event relationship');
     } catch(error) { if((error as NodeJS.ErrnoException).code!=='ENOENT') throw error; }
-    const existingAdmin=this.state.users.find(u=>u.role==='admin');
-    if(this.state.users.some(u=>u.username===username&&u.role!=='admin'))throw new Error('Admin username conflicts with an existing student');
-    const credentialsChanged=existingAdmin && (existingAdmin.username!==username || !await checkPassword(password,existingAdmin.passwordHash));
-    const passwordHash = await hashPassword(password);
+    if(password!==undefined) {
+      if(!username)throw new Error('Administrator username required');
+      const existingAdmin=this.state.users.find(u=>u.role==='admin');
+      if(this.state.users.some(u=>u.username===username&&u.role!=='admin'))throw new Error('Admin username conflicts with an existing student');
+      const credentialsChanged=existingAdmin && (existingAdmin.username!==username || !await checkPassword(password,existingAdmin.passwordHash));
+      const passwordHash=await hashPassword(password);
+      await this.mutate(state=>{
+        const admin=state.users.find(u=>u.role==='admin');
+        if(admin){admin.username=username;admin.passwordHash=passwordHash;}
+        else state.users.push({id:id(),role:'admin',username,displayName:'Administrator',passwordHash});
+        state.sessions=state.sessions.filter(s=>Date.parse(s.expiresAt)>Date.now()&&!(credentialsChanged&&s.userId===existingAdmin?.id));
+      });
+    }
+  }
+  async provisionAdmin(username:string,password:string) {
+    if(!/^[a-zA-Z0-9_.-]{1,64}$/.test(username)||password.length<12||password.length>512)throw new Error('Use a valid username and password of 12-512 characters');
+    const passwordHash=await hashPassword(password);
     await this.mutate(state=>{
-      const admin=state.users.find(u=>u.role==='admin');
-      if(admin) {admin.username=username;admin.passwordHash=passwordHash;}
-      else state.users.push({id:id(),role:'admin',username,displayName:'Administrator',passwordHash});
-      state.sessions=state.sessions.filter(s=>Date.parse(s.expiresAt)>Date.now()&&!(credentialsChanged&&s.userId===existingAdmin?.id));
+      if(state.users.some(u=>u.role==='admin'))throw new Error('Administrator already configured');
+      if(state.users.some(u=>u.username===username.toLowerCase()))throw new Error('Username already exists');
+      state.users.push({id:id(),role:'admin',username:username.toLowerCase(),displayName:'Administrator',passwordHash});
     });
   }
+  async flush(){await this.tail;}
   async mutate<T>(change:(state:State)=>T):Promise<T> {
     const operation=this.tail.then(async()=>{
       const next=structuredClone(this.state);

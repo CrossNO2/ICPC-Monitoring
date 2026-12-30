@@ -37,7 +37,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npm run package -w apps/desktop
+      # CI identities are disposable. Only public metadata enters build resources.
+      - name: Provision disposable CI deployment
+        shell: bash
+        run: npm run provision:deployment -- --user-data "$RUNNER_TEMP/icpc-ci-profile"
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        run: npm run package -w apps/desktop
+      - name: Package macOS x64 and arm64
+        if: runner.os == 'macOS'
+        run: npm run package -w apps/desktop -- --mac --x64 --arm64
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
@@ -45,4 +54,5 @@ jobs:
             apps/desktop/release/*.exe
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
+            work/public-deployment.json
           if-no-files-found: error

@@ -13,3 +13,4 @@ export interface StandingsResponse { snapshot:import('./cf/types/scoreboard').Sc
 export interface Envelope<T=unknown> {type:string; data:T; at:string}
 export * from './cf/types/scoreboard';
 export * from './cf/types/cfApi';
+export * from './deployment';

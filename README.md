@@ -4,83 +4,41 @@ A LAN contest supervision workspace for 50–60 student desktops and concurrent 
 
 This assists human invigilators. It does not lock down the operating system, inspect browser tabs in external browsers, record keystrokes or terminate programs. External IDEs and compilers remain usable. Allowed application names are policy text. A fixed read-only process-name sample identifies known browser/AI executable basenames; renaming and activity between samples can evade it.
 
-## Local setup
+## Windows release: organizer and students
 
-Use Node.js 24.15.0 LTS or a newer supported 24.x release, npm 11.18.0 or newer and Windows or macOS for the desktop. The exact CI runtime is recorded in `.node-version`. Packaging uses upstream node-gyp 13's patched tar integration, which requires this supported Node runtime. npm 11.18 fixes workspace override handling; use the pinned invocation below if your Node distribution bundles an older npm.
+Download the v0.2.0 Windows ZIP from the release page, extract it fully, and keep the executable and `deployment.json` together in the extracted folder. Do not run the executable from inside the ZIP. This package includes its runtime, server and dashboard: no Node installation, server address or certificate-store changes are needed.
+
+On the prepared organizer laptop, open the executable and choose **Quản lý** (Manager). On first use, create the manager username and password using the two setup fields. Create rooms and import the roster in the dashboard; student accounts start with password `123`. Share credentials privately. Keep the manager application running throughout the contest. Another proctor may use the same manager account to join through trusted discovery.
+
+On each CASE/student Windows machine, extract the same package, join the same reachable LAN, choose **Thí sinh** (Student), and sign in using the account created from the roster. Discovery is automatic. Allow the Windows Firewall prompt if shown; a blocked firewall or isolated Wi-Fi network can prevent discovery. Retry after correcting network access. Windows builds are unsigned. Physical CASE/LAN verification is required before the event.
+
+This release's public deployment identity is paired with a private host identity already provisioned on the current organizer laptop, outside the ZIP and repository. The public package does not enable arbitrary computers to host that deployment. To host a separate deployment on another machine, choose Create New Deployment in the application and export its student ZIP; distribute that new package to its students. Never distribute the private identity, application data or administrator credentials. Obtain the public ZIP from the organizer or the trusted release channel.
+
+## Source development and builds
+
+Use Node.js 24.15.0 or a newer supported 24.x release and npm 11.18.0 or newer. The pinned CI runtime is recorded in `.node-version`.
 
 ```powershell
 npx --yes npm@11.18.0 ci
-Copy-Item .env.example .env
-```
-
-Set `ADMIN_PASSWORD` in `.env` to an organizer-chosen secret. There is no default administrative password. Optionally set server-only `CF_API_KEY` and `CF_API_SECRET` for private contest access. Arrange student access on Codeforces separately. Keep `.env` out of version control.
-
-For a simple Windows run, use two terminals after this setup:
-
-```powershell
-# Terminal 1: builds the dashboard and starts its API/server
-.\scripts\start-server.cmd
-# Terminal 2: starts the student desktop app
-.\scripts\start-desktop.cmd
-```
-
-Open http://127.0.0.1:4000 for the proctor dashboard and sign in as `admin` with your `.env` password. Enter http://127.0.0.1:4000 as the desktop's server URL. The student account comes from the room roster and uses initial password `123`. The scripts do not generate or print secrets. Stop the server with Ctrl+C. These scripts run the local built dashboard; for development with automatic web refresh use the separate commands below.
-
-The launch scripts preserve the global Node installation. They use `ICPC_NODE_DIR` if set, otherwise an existing local portable runtime at `work/node-runtime/node-v24.15.0-win-x64`, otherwise Node from `PATH`; they reject unsupported versions before launch. The optional portable runtime is development tooling excluded from Git and from student packages.
-
-Run these in separate terminals from the repository root:
-
-```powershell
-npm run dev -w apps/server
-npm run dev -w apps/web
-npm run dev -w apps/desktop
-```
-
-Dashboard: http://localhost:5173. Desktop server URL: http://127.0.0.1:4000. Log into the dashboard with `ADMIN_USERNAME` (default `admin`) and the configured password. Create a room with canonical HTTPS Codeforces contest URL, schedule and exact lowercase allowed hosts. Import CSV with header `displayName,username,handle,seat`; optional columns may be blank. Generated usernames are transliterated and numerically suffixed. Explicit duplicates reject the entire import. Initial student password is `123`; distribute account handouts privately. No forced password change is imposed.
-
-The trusted desktop controls authenticate separately from students' own Codeforces website login. A student can update their handle/seat and inspect safe live standings for their assigned room. Students cannot read other rooms or obtain final resolver data. Resolve access/identity mistakes through an organizer; handles are self-reported, not verified by Codeforces OAuth.
-
-## Build and checks
-
-```powershell
 npm run typecheck
 npm test
 npm run build
+```
+
+To build a portable package tied to a deployment, provision a private local identity and export its public manifest before packaging. Run the following only for a new deployment; preserve existing organizer identity and data. The `--user-data` path must be the Electron application userData directory for the intended manager account.
+
+```powershell
+npm run provision:deployment -- --user-data "$env:APPDATA/ICPC Monitoring"
 npm run package -w apps/desktop
 ```
 
-Desktop artifacts are under `apps/desktop/release`. Windows and macOS CI jobs compile, test and package independently. Builds are unsigned until organizers configure signing. A macOS package build is not physical-device validation of screen permissions, notarization or runtime behavior.
+Packaging reads `work/public-deployment.json`; it must match the intended organizer's private identity. CI generates a disposable test identity and includes only its public manifest; CI artifacts are not the current laptop's deployment package. The macOS CI job builds packages from source; no physical macOS runtime, permission, signing or notarization validation is claimed. Windows and macOS binaries are unsigned unless separately configured.
 
-Distribute the packaged portable Windows `.exe` (or the complete `win-unpacked` directory) from `apps/desktop/release` to student machines. Do not copy server `.env`, private data or CF credentials into that distribution. Students enter the organizer's HTTPS LAN server URL; the server and proctor dashboard remain on the organizer machine. macOS installers must be produced on macOS and require the runtime checks described below.
+## Legacy manual server deployment (optional)
 
-## LAN deployment
+The earlier standalone Node server and reverse-proxy arrangement remains an optional source deployment, not a requirement for the packaged Windows release. For local development, copy `.env.example` to `.env`, set an organizer-selected `ADMIN_PASSWORD`, build the dashboard, and start the server with `npm run start -w apps/server`. For LAN access, bind the server to loopback behind an HTTPS reverse proxy with a trusted certificate, exact `ALLOWED_ORIGINS`, restricted firewall access, and a private data directory. Legacy clients require a configured server URL and certificate trust; do not bypass certificate errors. Do not expose the Vite development server publicly. Run a single server process; JSON storage is not multi-host transactional.
 
-Run a **single** Node server process. Do not cluster this JSON-backed deployment. Build the web application, keep the complete workspace and dependencies available, then run `npm run start -w apps/server` from the repository root (or use `npm --prefix <repo> run start -w apps/server`). The server resolves the web directory from its current working directory; the packaged start script sets it explicitly. The server uses `tsx` to execute TypeScript; production installation must include development tooling (`npm ci`, without `--omit=dev`).
-
-Use a dedicated restricted service account. Keep the data directory on a local disk, outside public web roots, and restrict it to that account. On Windows apply an NTFS ACL; POSIX file modes are not Windows ACLs. Configure:
-
-```dotenv
-NODE_ENV=production
-HOST=127.0.0.1
-PORT=4000
-DATA_DIR=D:/ContestPrivate/data
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=<organizer-generated-secret>
-ALLOWED_ORIGINS=https://contest.example.org
-```
-
-Place Caddy/nginx on the same machine, terminate HTTPS, proxy both HTTP and WebSocket upgrade requests to `127.0.0.1:4000`, and restrict the firewall to the contest LAN. Example Caddyfile, replacing the hostname and certificate paths:
-
-```caddyfile
-contest.example.org {
-    tls D:/ContestPrivate/cert.pem D:/ContestPrivate/key.pem
-    reverse_proxy 127.0.0.1:4000
-}
-```
-
-Install the issuing CA certificate into the trusted store of every student machine. Configure desktop server URL `https://contest.example.org`. Do not bypass certificate errors. HTTP server URLs are accepted only on loopback during development. `ALLOWED_ORIGINS` must list the exact dashboard/server origins; the desktop WebSocket sends the configured server origin. No wildcard CORS is enabled. Do not expose the Vite development server to the public Internet. The API deliberately does not trust arbitrary forwarded client IP headers; when all traffic comes through one reverse proxy, the global per-IP login cap is 180/minute, enough for one 60-seat wave, while per-username limits still apply.
-
-An organizer using the shared admin account gets an independent session token and per-session audit ID. Tokens expire after 12 hours. Logout revokes that session and closes its sockets. Changing administrator credentials in the environment and restarting revokes existing admin sessions. Keep the service environment and backups private.
+The trusted desktop controls authenticate separately from students' own Codeforces website login. A student can update their handle/seat and inspect safe live standings for their assigned room. Students cannot read other rooms or obtain final resolver data. Resolve access/identity mistakes through an organizer; handles are self-reported, not verified by Codeforces OAuth.
 
 ## Data, retention and recovery
 
@@ -98,4 +56,4 @@ The supplied scoring/resolver engines are reused with provenance in [THIRD_PARTY
 
 ## Acceptance before an event
 
-Use actual Windows/macOS machines to verify student login, IDE/CPH workflow, Codeforces authentication, redirects/popups/blocked navigation, process-sampling limits, offline queue replay, OS screen permissions, selected screen preview and certificate trust. Run a rehearsal with the actual LAN, roster, 60 desktops and concurrent proctors. Automated 60-client API checks establish application behavior, not a network/device load guarantee. Live private-CF credentials, physical screen permission behavior, signing and platform runtime acceptance require the organizers' environment.
+Use actual Windows/macOS machines to verify student login, IDE/CPH workflow, Codeforces authentication, redirects/popups/blocked navigation, process-sampling limits, offline queue replay, OS screen permissions, selected screen preview and discovery and firewall access. Run a rehearsal with the actual LAN, roster, 60 desktops and concurrent proctors. Automated 60-client API checks establish application behavior, not a network/device load guarantee. Live private-CF credentials, physical screen permission behavior, signing and platform runtime acceptance require the organizers' environment.

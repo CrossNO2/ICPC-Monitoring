@@ -1,0 +1,2 @@
+import {contextBridge,ipcRenderer} from 'electron';
+contextBridge.exposeInMainWorld('icpcManager',Object.fromEntries([...['state','setupAdmin','login','logout','request','retry','exportPackage'].map(method=>[method,(input?:unknown)=>ipcRenderer.invoke(`manager:${method}`,input)]),['subscribe',(callback:(event:unknown)=>void)=>{const listener=(_event:unknown,value:unknown)=>callback(value);ipcRenderer.on('manager:event',listener);return()=>ipcRenderer.removeListener('manager:event',listener);}]]));

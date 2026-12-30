@@ -1,5 +1,7 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { createServer } from 'node:http';
+import { createServer as createHttpsServer, type ServerOptions as TlsOptions } from 'node:https';
+import type { PublicDeployment } from '@icpc/shared';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -19,14 +21,15 @@ const roomSchema=z.object(roomFields).strict();
 const eventSchema=z.object({id:z.string().uuid(),kind:z.string().min(1).max(64),at:date,details:z.record(z.string(),z.unknown()).refine(x=>JSON.stringify(x).length<=8192,'Event details too large')}).strict();
 type Auth={user:StoredUser;session:Session};
 type Peer={ws:WebSocket;auth?:Auth;alive:boolean};
-export interface ServerOptions {dataDir?:string;adminUsername?:string;adminPassword?:string;origins?:string[];heartbeatTimeoutMs?:number;sessionTtlMs?:number;cf?:CfService;webDist?:string;screenTtlMs?:number}
+export interface ServerOptions {dataDir?:string;adminUsername?:string;adminPassword?:string;origins?:string[];heartbeatTimeoutMs?:number;sessionTtlMs?:number;cf?:CfService;webDist?:string;screenTtlMs?:number;tls?:TlsOptions;publicDeployment?:PublicDeployment;allowSetup?:boolean;ignoreEnvironment?:boolean}
 export async function createApplication(options:ServerOptions={}) {
-  const password=options.adminPassword??process.env.ADMIN_PASSWORD;
-  if(!password)throw new Error('ADMIN_PASSWORD must be set before server startup');
+  const password=options.adminPassword??(options.ignoreEnvironment?undefined:process.env.ADMIN_PASSWORD);
   const store=new Store(options.dataDir??process.env.DATA_DIR??resolve('data'));
   await store.init((options.adminUsername??process.env.ADMIN_USERNAME??'admin').trim().toLowerCase(),password);
+  if(!store.state.users.some(u=>u.role==='admin')&&!options.allowSetup)throw new Error('ADMIN_PASSWORD must be set before server startup');
+  const unknownPasswordHash=await hashPassword(randomBytes(32).toString('hex'));
   const app=express();app.disable('x-powered-by');
-  const server=createServer(app);
+  const server=options.tls?createHttpsServer(options.tls,app):createServer(app);
   const origins=options.origins??(process.env.ALLOWED_ORIGINS??'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4000,http://127.0.0.1:4000,icpc-desktop://trusted').split(',');
   const cf=options.cf??new CfService({key:process.env.CF_API_KEY,secret:process.env.CF_API_SECRET});
   const presence=new Map<string,Presence>();
@@ -77,19 +80,20 @@ export async function createApplication(options:ServerOptions={}) {
   app.use(express.json({limit:'1mb'}));
   const route=(handler:(req:Request,res:Response)=>unknown)=>(req:Request,res:Response,next:NextFunction)=>{Promise.resolve().then(()=>handler(req,res)).catch(next);};
   app.get('/api/health',(_req,res)=>res.json({ok:true}));
+  if(options.publicDeployment)app.get('/api/deployment',(_req,res)=>res.json({version:1,deploymentId:options.publicDeployment!.deploymentId,name:options.publicDeployment!.displayName,setupRequired:!store.state.users.some(u=>u.role==='admin')}));
   app.post('/api/auth/login',route(async(req,res)=>{
     const input=z.object({username:text,password:z.string().min(1).max(512)}).parse(req.body);
     const key=`${req.ip}:${input.username.toLowerCase()}`;
     const ipKey=`ip:${req.ip}`;
     for(const [k,v]of loginAttempts)if(v.until<Date.now())loginAttempts.delete(k);
     if(loginAttempts.size>10000)fail(429,'THROTTLED','Login capacity exceeded');
-    for(const [k,max]of [[key,15],[ipKey,180]] as const) {
+    for(const [k,max]of [[key,15],[`account:${input.username.toLowerCase()}`,15],[ipKey,240],['global',600]] as const) {
       const attempt=loginAttempts.get(k)??{count:0,until:Date.now()+60000};attempt.count++;loginAttempts.set(k,attempt);
       if(attempt.count>max)fail(429,'THROTTLED','Too many login attempts; retry in one minute');
     }
     const user=store.state.users.find(u=>u.username===input.username.toLowerCase());
     // Scrypt also runs for unknown users to reduce account enumeration timing.
-    const valid=await checkPassword(input.password,user?.passwordHash??store.state.users.find(u=>u.role==='admin')!.passwordHash);
+    const valid=await checkPassword(input.password,user?.passwordHash??unknownPasswordHash);
     if(!user||!valid)fail(401,'BAD_CREDENTIALS','Invalid username or password');
     const token=randomBytes(32).toString('base64url');
     const session:Session={id:id(),userId:user.id,tokenHash:digest(token),createdAt:now(),expiresAt:new Date(Date.now()+(options.sessionTtlMs??12*60*60*1000)).toISOString()};
@@ -240,7 +244,7 @@ export async function createApplication(options:ServerOptions={}) {
   const pingTimer=setInterval(()=>{for(const peer of peers){if(!peer.alive){peer.ws.terminate();continue;}peer.alive=false;peer.ws.ping();}},15000);pingTimer.unref();
   let polling=false;
   const pollTimer=setInterval(()=>{if(polling||![...peers].some(p=>p.auth))return;polling=true;void Promise.all(store.state.rooms.map(async room=>{const result=await cf.refresh(room);broadcast('standings.updated',{roomId:room.id,updatedAt:result.updatedAt});})).finally(()=>{polling=false;});},15000);pollTimer.unref();
-  async function close(){clearInterval(sweepTimer);clearInterval(pingTimer);clearInterval(pollTimer);for(const peer of peers)peer.ws.terminate();await new Promise<void>(done=>wss.close(()=>done()));if(server.listening)await new Promise<void>((done,reject)=>server.close(error=>error?reject(error):done()));}
+  async function close(){clearInterval(sweepTimer);clearInterval(pingTimer);clearInterval(pollTimer);for(const peer of peers)peer.ws.terminate();await new Promise<void>(done=>wss.close(()=>done()));if(server.listening){server.closeIdleConnections();await new Promise<void>((done,reject)=>server.close(error=>error?reject(error):done()));}await store.flush();}
   return {app,server,wss,store,cf,presence,screens,sweep,close};
 }
 // Minimal structural parser: reject truncated JPEG segments and inspect actual SOF dimensions.
