@@ -3,6 +3,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   verify:
     strategy:
@@ -13,7 +15,19 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v4
+      # checkout@v4 initializes SHA-1, which cannot fetch this SHA-256 repository.
+      - name: Fetch event commit from SHA-256 repository
+        shell: bash
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/*|refs/tags/*|refs/pull/*/merge) ;;
+            *) echo 'Unexpected event ref' >&2; exit 1 ;;
+          esac
+          git init --object-format=sha256 .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
