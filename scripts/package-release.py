@@ -7,12 +7,12 @@ import zipfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-exe = root / 'apps/desktop/release/ICPC Monitoring 0.2.0.exe'
+exe = root / 'apps/desktop/release-v0.2.1/ICPC Monitoring 0.2.1.exe'
 manifest = root / 'work/public-deployment.json'
 guide = root / 'docs/release-windows-vi.md'
-outdir = root / 'work/release-v0.2.0'
+outdir = root / 'work/release-v0.2.1'
 outdir.mkdir(parents=True, exist_ok=True)
-archive = outdir / 'ICPC-Monitoring-0.2.0-Windows.zip'
+archive = outdir / 'ICPC-Monitoring-0.2.1-Windows.zip'
 
 
 def digest(path):

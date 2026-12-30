@@ -11,9 +11,10 @@ export async function secureDirectory(directory:string) {
   if(!isAbsolute(directory))throw new Error('An absolute private directory is required');
   await mkdir(directory,{recursive:true,mode:0o700});
   if(process.platform==='win32') {
-    const {stdout}=await exec('whoami.exe',['/user','/fo','csv','/nh'],{windowsHide:true});
+    const systemDirectory=join(process.env.SystemRoot||'C:\\Windows','System32');
+    const {stdout}=await exec(join(systemDirectory,'whoami.exe'),['/user','/fo','csv','/nh'],{windowsHide:true});
     const sid=stdout.match(/S-1-5-(?:\d+-)*\d+/)?.[0];if(!sid)throw new Error('Cannot determine profile owner');
-    await exec('icacls.exe',[directory,'/inheritance:r','/grant:r',`*${sid}:(OI)(CI)F`,'*S-1-5-18:(OI)(CI)F'],{windowsHide:true});
+    await exec(join(systemDirectory,'icacls.exe'),[directory,'/inheritance:r','/grant:r',`*${sid}:(OI)(CI)F`,'*S-1-5-18:(OI)(CI)F'],{windowsHide:true});
   }else await chmod(directory,0o700);
 }
 export async function atomicPrivateFile(path:string,value:unknown) {

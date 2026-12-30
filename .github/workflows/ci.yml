@@ -38,7 +38,12 @@ jobs:
       - run: npm test
       - run: npm run build
       # CI identities are disposable. Only public metadata enters build resources.
-      - name: Provision disposable CI deployment
+      - name: Provision disposable Windows CI deployment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: npm run provision:deployment -- --user-data "$env:RUNNER_TEMP/icpc-ci-profile"
+      - name: Provision disposable macOS CI deployment
+        if: runner.os == 'macOS'
         shell: bash
         run: npm run provision:deployment -- --user-data "$RUNNER_TEMP/icpc-ci-profile"
       - name: Package Windows

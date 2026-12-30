@@ -6,13 +6,15 @@ This assists human invigilators. It does not lock down the operating system, ins
 
 ## Windows release: organizer and students
 
-Download the v0.2.0 Windows ZIP from the release page, extract it fully, and keep the executable and `deployment.json` together in the extracted folder. Do not run the executable from inside the ZIP. This package includes its runtime, server and dashboard: no Node installation, server address or certificate-store changes are needed.
+Download the v0.2.1 Windows ZIP from the release page, extract it fully, and keep the executable and `deployment.json` together in the extracted folder. Do not run the executable from inside the ZIP. This package includes its runtime, server and dashboard: no Node installation, server address or certificate-store changes are needed.
 
 On the prepared organizer laptop, open the executable and choose **Quản lý** (Manager). On first use, create the manager username and password using the two setup fields. Create rooms and import the roster in the dashboard; student accounts start with password `123`. Share credentials privately. Keep the manager application running throughout the contest. Another proctor may use the same manager account to join through trusted discovery.
 
 On each CASE/student Windows machine, extract the same package, join the same reachable LAN, choose **Thí sinh** (Student), and sign in using the account created from the roster. Discovery is automatic. Allow the Windows Firewall prompt if shown; a blocked firewall or isolated Wi-Fi network can prevent discovery. Retry after correcting network access. Windows builds are unsigned. Physical CASE/LAN verification is required before the event.
 
 This release's public deployment identity is paired with a private host identity already provisioned on the current organizer laptop, outside the ZIP and repository. The public package does not enable arbitrary computers to host that deployment. To host a separate deployment on another machine, choose Create New Deployment in the application and export its student ZIP; distribute that new package to its students. Never distribute the private identity, application data or administrator credentials. Obtain the public ZIP from the organizer or the trusted release channel.
+
+The application reconnects after a temporary interruption by rediscovering the trusted manager. Keep the manager running; closing its hosting window asks for confirmation.
 
 ## Source development and builds
 

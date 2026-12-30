@@ -6,3 +6,5 @@
 .alert-fields{margin:0 0 14px;font-size:11px}.alert-fields div{display:flex;gap:8px;margin:5px 0}.alert-fields dt{color:#718390;min-width:90px}.alert-fields dd{margin:0;overflow-wrap:anywhere}.alert-card details{font-size:11px;color:#718390;margin:10px 0}.alert-card summary{cursor:pointer;color:#087f79;font-weight:700}
 
 .export-student{position:relative}.export-student button{white-space:nowrap}.export-student [role=status]:not(:empty){position:absolute;right:0;top:100%;z-index:3;width:230px;padding:10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:6px;font-size:12px;box-shadow:0 4px 12px #102b3c22}
+
+.connection-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;margin-bottom:18px;background:#fff4dc;color:#704a0e;border:1px solid #dfbf7d;border-radius:7px;font-size:12px;line-height:1.5}.connection-notice button{flex:none}.login-connection:not(:empty){padding:12px 20px;background:#fff4dc;color:#704a0e;text-align:center;font-size:13px}@media(max-width:700px){.connection-notice{align-items:flex-start;flex-direction:column}}

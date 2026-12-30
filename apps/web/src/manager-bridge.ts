@@ -1,6 +1,17 @@
 import type { User } from '@icpc/shared';
 
-export type ManagerState = { phase: 'starting' | 'setup' | 'login' | 'ready' | 'error'; user?: User; error?: string };
+export type ManagerConnection = { state: 'connected' | 'reconnecting' | 'not-found' | 'session-expired'; nextRetryAt?: number; lastError?: string };
+export type ManagerState = { phase: 'starting' | 'setup' | 'login' | 'ready' | 'error'; user?: User; error?: string; connection?: ManagerConnection };
+export function connectionView(connection?: ManagerConnection) {
+  const state = connection?.state ?? 'reconnecting';
+  return { state, connected: state === 'connected', label: ({ connected: 'Đã kết nối', reconnecting: 'Đang kết nối lại', 'not-found': 'Chưa tìm thấy quản lý', 'session-expired': 'Phiên đăng nhập hết hạn' } as const)[state] };
+}
+export function connectionFromEvent(event: ManagerEvent): ManagerConnection | undefined {
+  if (event.type !== 'connection.update' || !event.data || typeof event.data !== 'object') return undefined;
+  const value = event.data as Partial<ManagerConnection>;
+  if (!['connected', 'reconnecting', 'not-found', 'session-expired'].includes(value.state ?? '')) return undefined;
+  return { state: value.state!, ...(typeof value.nextRetryAt === 'number' ? { nextRetryAt: value.nextRetryAt } : {}) };
+}
 export type ManagerEvent = { type: string; data: unknown; at: string };
 export interface ManagerBridge {
   state(): Promise<ManagerState>;

@@ -1,0 +1,5 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {ReconnectSupervisor} from '../src/reconnect';
+test('supervisor cancellation invalidates in-flight attempts and prevents retry after logout',async()=>{let finish!:()=>void,valid!:()=>boolean,status=0;const supervisor=new ReconnectSupervisor(async check=>{valid=check;await new Promise<void>(r=>finish=r);},()=>status++);supervisor.start();assert.equal(valid(),true);supervisor.stop();assert.equal(valid(),false);finish();await new Promise(r=>setImmediate(r));assert.equal(status,0);});
+test('retry invalidates the prior generation without concurrent stale session mutation',async()=>{const checks:Array<()=>boolean>=[],finishes:Array<()=>void>=[];const supervisor=new ReconnectSupervisor(async check=>{checks.push(check);await new Promise<void>(r=>finishes.push(r));},()=>{});supervisor.start();supervisor.start();assert.equal(checks[0](),false);assert.equal(checks[1](),true);supervisor.stop();for(const finish of finishes)finish();await new Promise(r=>setImmediate(r));});

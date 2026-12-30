@@ -6,3 +6,4 @@ data/
 *.log
 coverage/
 work/
+apps/desktop/release-*/
