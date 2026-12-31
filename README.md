@@ -27,6 +27,16 @@ npm test
 npm run build
 ```
 
+The optional packaged Electron lifecycle test runs on Windows and requires a fully extracted, unpacked application directory containing `ICPC Monitoring.exe` and `resources`. It copies the application into a temporary fixture and creates separate test identities and profiles; it does not use the organizer profile. Set the path to your actual extracted directory:
+
+```powershell
+$env:ICPC_QA_LIFECYCLE = '1'
+$env:ICPC_QA_UNPACKED = 'C:\path\to\unpacked-app'
+npm run test:e2e:lifecycle
+```
+
+The lifecycle test is skipped unless both environment variables are set. The default `npm test` includes the loopback live-capacity integration test; it does not verify a physical LAN.
+
 To build a portable package tied to a deployment, provision a private local identity and export its public manifest before packaging. Run the following only for a new deployment; preserve existing organizer identity and data. The `--user-data` path must be the Electron application userData directory for the intended manager account.
 
 ```powershell

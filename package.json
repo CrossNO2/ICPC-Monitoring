@@ -12,6 +12,7 @@
     "test": "npm run test --workspaces --if-present && vitest run tests/integration tests/dependencies",
     "build": "npm run build --workspaces --if-present",
     "test:e2e": "vitest run tests/e2e/dashboard.test.ts",
+    "test:e2e:lifecycle": "vitest run tests/e2e/followup-lifecycle.test.ts",
     "provision:deployment": "tsx scripts/provision-deployment.ts"
   },
   "devDependencies": {
