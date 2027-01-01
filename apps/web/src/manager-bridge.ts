@@ -1,3 +1,5 @@
+import { AdminCreatedLoginError } from './admin-setup';
+import { safeApiError } from './api-errors';
 import type { User } from '@icpc/shared';
 
 export type ManagerConnection = { state: 'connected' | 'reconnecting' | 'not-found' | 'session-expired'; nextRetryAt?: number; lastError?: string };
@@ -29,11 +31,18 @@ export async function managerRequest<T>(bridge: ManagerBridge, path: string, ini
   const method = (init.method || 'GET').toUpperCase();
   if (method !== 'GET' && method !== 'POST' && method !== 'PATCH') throw new Error('Phương thức không được hỗ trợ.');
   const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
-  return await bridge.request({ method, path: '/api' + path, ...(body === undefined ? {} : { body }) }) as T;
+  try {
+    return await bridge.request({ method, path: '/api' + path, ...(body === undefined ? {} : { body }) }) as T;
+  } catch (error) { throw safeApiError(error); }
 }
 
 export async function managerLogin(bridge: ManagerBridge, input: { username: string; password: string }, setup: boolean): Promise<void> {
   if (setup) await bridge.setupAdmin(input);
-  const { user } = await bridge.login(input);
-  if (user.role !== 'admin') { await bridge.logout(); throw new Error('Tài khoản này không có quyền quản trị.'); }
+  try {
+    const { user } = await bridge.login(input);
+    if (user.role !== 'admin') { await bridge.logout(); throw new Error('Tài khoản này không có quyền quản trị.'); }
+  } catch (error) {
+    if (setup) throw new AdminCreatedLoginError();
+    throw error;
+  }
 }

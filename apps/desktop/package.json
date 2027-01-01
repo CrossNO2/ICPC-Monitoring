@@ -1,6 +1,6 @@
 {
   "name": "@icpc/desktop",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Onsite contest workspace with transparent proctor observation",
   "author": "ICPC Monitoring contributors",
@@ -32,7 +32,7 @@
     "appId": "org.icpc.monitoring",
     "productName": "ICPC Monitoring",
     "directories": {
-      "output": "release"
+      "output": "release-v0.2.2"
     },
     "files": [
       "dist/**/*",

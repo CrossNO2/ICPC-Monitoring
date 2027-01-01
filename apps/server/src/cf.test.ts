@@ -39,3 +39,61 @@ describe('server serialized freeze boundary',()=>{
     expect(()=>JSON.stringify(stale)).not.toThrow();
   });
 });
+
+
+describe('stable scoring history and resolver final data',()=>{
+  const room={id:'room',contestUrl:'https://codeforces.com/contest/1'} as Room;
+  const response=(result:unknown)=>new Response(JSON.stringify({status:'OK',result}),{status:200});
+  it('counts duplicate submission IDs once at the serialization boundary',()=>{
+    const f=fixture();
+    const accepted={...f.submissions[0],id:100,relativeTimeSeconds:200,verdict:'OK' as const};
+    const snapshot=safeSnapshot(f.standings,[f.submissions[0],f.submissions[0],accepted],true);
+    const row=snapshot.rows.find(r=>r.party.members[0].handle==='official')!;
+    expect(row.cells.A.rejectedAttemptCount).toBe(1);
+    expect(row.points).toBe(1);expect(row.penalty).toBe(23);
+  });
+  it('anchors moving offset pages and counts an overlapping wrong answer once',async()=>{
+    const f=fixture();const wrong={...f.submissions[0],id:2};
+    const accepted={...wrong,id:1,relativeTimeSeconds:200,verdict:'OK' as const};
+    const fillers=Array.from({length:999},(_,i)=>({...wrong,id:1001-i,author:{...wrong.author,participantType:'MANAGER' as const}}));
+    const first=[...fillers,wrong];let scan=0;
+    const service=new CfService({spacingMs:0,fetch:(async(url:string|URL|Request)=>{
+      const u=new URL(String(url));if(u.pathname.endsWith('contest.standings'))return response(f.standings);
+      if(u.searchParams.get('from')==='1'){
+        scan++;return response(scan===1?first:[{...fillers[0],id:1002},...first.slice(0,999)]);
+      }
+      return response(scan===1?[wrong,accepted]:[fillers[998],wrong,accepted]);
+    }) as typeof fetch});
+    const result=await service.refresh(room);
+    expect(result.error).toBeUndefined();expect(scan).toBe(2);
+    const row=result.snapshot!.rows.find(r=>r.party.members[0].handle==='official')!;
+    expect(row.cells.A.rejectedAttemptCount).toBe(1);expect(row.penalty).toBe(23);
+  });
+  it('rejects history when two scans disagree within the anchored window',async()=>{
+    const f=fixture();let scan=0;
+    const first=Array.from({length:1000},(_,i)=>({...f.submissions[0],id:1001-i}));
+    const service=new CfService({spacingMs:0,fetch:(async(url:string|URL|Request)=>{
+      const u=new URL(String(url));if(u.pathname.endsWith('contest.standings'))return response(f.standings);
+      if(u.searchParams.get('from')==='1'){scan++;return response(first);}
+      return response(scan===1?[{...f.submissions[0],id:1}]:[]);
+    }) as typeof fetch});
+    const result=await service.refresh(room);
+    expect(result.snapshot).toBeNull();expect(result.error).toContain('changed during pagination');
+    await expect(service.resolver(room)).rejects.toThrow('complete unfrozen authoritative final data');
+  });
+  it.each([true,undefined])('fails closed for finished authoritative rows without explicit unfreezing (%s)',async frozen=>{
+    const f=fixture();f.standings.contest.phase='FINISHED';
+    Object.assign(f.standings.contest,{frozen});
+    for(const row of f.standings.rows){row.points=0;row.penalty=0;row.problemResults=[{points:0,rejectedAttemptCount:1,type:'FINAL'}];}
+    const service=new CfService({spacingMs:0,fetch:(async(url:string|URL|Request)=>response(String(url).includes('contest.standings')?f.standings:f.submissions)) as typeof fetch});
+    await expect(service.resolver(room)).rejects.toThrow('complete unfrozen authoritative final data');
+  });
+  it('uses authoritative final rows only after the contest explicitly unfreezes',async()=>{
+    const f=fixture();f.standings.contest.phase='FINISHED';f.standings.contest.frozen=false;
+    for(const row of f.standings.rows){row.points=1;row.penalty=86;row.problemResults=[{points:1,rejectedAttemptCount:1,type:'FINAL',bestSubmissionTimeSeconds:4000}];}
+    const service=new CfService({spacingMs:0,fetch:(async(url:string|URL|Request)=>response(String(url).includes('contest.standings')?f.standings:f.submissions)) as typeof fetch});
+    const result=await service.resolver(room);
+    expect(result.frozen.rows[0].points).toBe(0);expect(result.frozen.rows[0].cells.A.hasFrozenSubmission).toBe(true);
+    expect(result.final.rows[0].points).toBe(1);expect(result.final.rows[0].cells.A.points).toBe(1);expect(result.final.isFrozenView).toBe(false);
+  });
+});

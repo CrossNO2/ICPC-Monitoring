@@ -5,6 +5,13 @@ function bridge() {
   return { logout: vi.fn().mockResolvedValue({ok:true}), setupAdmin: vi.fn().mockResolvedValue({ok:true}), login: vi.fn().mockResolvedValue({user:{role:'admin'}}), request: vi.fn().mockResolvedValue({id:'room'}) } as unknown as ManagerBridge;
 }
 describe('manager bridge transport', () => {
+  it('translates known codes and removes Electron invocation details from failures', async () => {
+    const b=bridge();
+    vi.mocked(b.request).mockRejectedValue(new Error("Error invoking remote method 'manager:request': RESOLVER_UNAVAILABLE private host"));
+    await expect(managerRequest(b,'/rooms/room/resolver')).rejects.toThrow('Chưa thể mở băng');
+    vi.mocked(b.request).mockRejectedValue(new Error('Use a canonical HTTPS Codeforces contest URL'));
+    await expect(managerRequest(b,'/rooms')).rejects.toThrow('Không thể thực hiện yêu cầu');
+  });
   it('creates the first admin then logs in through the bridge only', async () => {
     const b=bridge(), input={username:'owner',password:'secret'};
     const fetchSpy=vi.spyOn(globalThis,'fetch');
@@ -44,4 +51,12 @@ describe('manager connection status', () => {
     expect(connectionFromEvent({type:'connection.update',data:{state:'unknown'},at:''})).toBeUndefined();
     expect(connectionFromEvent({type:'ready',data:{state:'connected'},at:''})).toBeUndefined();
   });
+});
+
+it('reports a created account if automatic login fails and keeps short passwords valid for login', async () => {
+  const b=bridge(); vi.mocked(b.login).mockRejectedValue(new Error('internal host'));
+  await expect(managerLogin(b,{username:'owner',password:'123456789012'},true)).rejects.toThrow('đã được tạo');
+  vi.mocked(b.login).mockResolvedValue({user:{role:'admin'} as never});
+  await expect(managerLogin(b,{username:'student',password:'student123'},false)).resolves.toBeUndefined();
+  expect(b.login).toHaveBeenLastCalledWith({username:'student',password:'student123'});
 });

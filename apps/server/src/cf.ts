@@ -14,8 +14,19 @@ export function contestRef(value:string) {
   return {contestId,...(match[2]?{groupCode:match[1]}:{})};
 }
 
+/** Each submission contributes at most once, including callers outside paginated refresh. */
+function uniqueSubmissions(submissions:CfSubmission[]):CfSubmission[] {
+  const unique=new Map<number,CfSubmission>();
+  for(const submission of submissions) {
+    if(!Number.isSafeInteger(submission.id)||submission.id<=0)throw new Error('Invalid contest submission ID');
+    unique.set(submission.id,submission);
+  }
+  return [...unique.values()];
+}
+
 /** The only live serialization boundary: totals and ranks are rebuilt from history for every participant class. */
 export function safeSnapshot(standings:CfStandingsResult, submissions:CfSubmission[], complete:boolean, forceFrozen=false):ScoreboardSnapshot {
+  submissions=uniqueSubmissions(submissions);
   const {contest,problems}=standings;
   if(contest.type!=='ICPC' && contest.type!=='IOI') throw new Error('Only ICPC and IOI contests are supported');
   const info=getFreezeInfo(contest);
@@ -114,12 +125,29 @@ export class CfService {
         if(chunk.rows.length<500){standingsComplete=true;break;}
       }
       if(!standings || !standingsComplete) throw new Error('Standings exceed bounded pagination; data incomplete');
-      const submissions:CfSubmission[]=[];let complete=false;
-      for(let page=0;page<20;page++) {
-        const chunk=await this.request<CfSubmission[]>('contest.status',{...ref,from:page*1000+1,count:1000});
-        if(!Array.isArray(chunk))throw new Error('Invalid contest submission data');
-        submissions.push(...chunk);if(chunk.length<1000){complete=true;break;}
+      const scan=async(anchor?:number)=>{
+        const collected:CfSubmission[]=[];let complete=false;let pages=0;
+        for(;pages<20;pages++) {
+          const chunk=await this.request<CfSubmission[]>('contest.status',{...ref,from:pages*1000+1,count:1000});
+          if(!Array.isArray(chunk))throw new Error('Invalid contest submission data');
+          collected.push(...uniqueSubmissions(chunk));
+          if(chunk.length<1000){complete=true;pages++;break;}
+        }
+        return {submissions:uniqueSubmissions(collected).filter(s=>anchor===undefined||s.id<=anchor),complete,pages};
+      };
+      let history=await scan();
+      // Offset pages can shift while new submissions arrive. Compare two complete scans
+      // below the first scan's fixed newest ID before trusting multi-page history.
+      if(history.pages>1) {
+        const anchor=Math.max(...history.submissions.map(s=>s.id));
+        const verified=await scan(anchor);
+        const ids=new Set(history.submissions.map(s=>s.id));
+        if(!history.complete||!verified.complete||ids.size!==verified.submissions.length||verified.submissions.some(s=>!ids.has(s.id))) {
+          throw new Error('Submission history changed during pagination; retry refresh');
+        }
+        history=verified;
       }
+      const {submissions,complete}=history;
       // Catch a freeze transition during the bounded API sequence using current server time.
       if(standings.contest.startTimeSeconds) standings.contest.relativeTimeSeconds=Math.max(standings.contest.relativeTimeSeconds??0,Math.floor(Date.now()/1000)-standings.contest.startTimeSeconds);
       const snapshot=safeSnapshot(standings,submissions,complete);
@@ -136,7 +164,7 @@ export class CfService {
   async resolver(room:Room) {
     await this.refresh(room);
     const raw=this.raw.get(room.id);
-    if(this.get(room.id).error || !raw || !raw.complete || raw.standings.contest.phase!=='FINISHED' || !getFreezeInfo(raw.standings.contest).hasFreezeConfig) throw new Error('Resolver requires a finished contest with complete final data and freeze configuration');
-    return {frozen:safeSnapshot(raw.standings,raw.submissions,true,true),final:safeSnapshot({...raw.standings,contest:{...raw.standings.contest,frozen:false}},raw.submissions,true)};
+    if(this.get(room.id).error || !raw || !raw.complete || raw.standings.contest.phase!=='FINISHED' || raw.standings.contest.frozen!==false || !getFreezeInfo(raw.standings.contest).hasFreezeConfig) throw new Error('Resolver requires a finished contest with complete unfrozen authoritative final data and freeze configuration');
+    return {frozen:safeSnapshot(raw.standings,raw.submissions,true,true),final:safeSnapshot(raw.standings,raw.submissions,true)};
   }
 }

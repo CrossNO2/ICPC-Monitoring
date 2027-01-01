@@ -6,7 +6,7 @@ This assists human invigilators. It does not lock down the operating system, ins
 
 ## Windows release: organizer and students
 
-Download the v0.2.1 Windows ZIP from the release page, extract it fully, and keep the executable and `deployment.json` together in the extracted folder. Do not run the executable from inside the ZIP. This package includes its runtime, server and dashboard: no Node installation, server address or certificate-store changes are needed.
+Download the v0.2.2 Windows ZIP from the release page, extract it fully, and keep the executable and `deployment.json` together in the extracted folder. Do not run the executable from inside the ZIP. This package includes its runtime, server and dashboard: no Node installation, server address or certificate-store changes are needed.
 
 On the prepared organizer laptop, open the executable and choose **Quản lý** (Manager). On first use, create the manager username and password using the two setup fields. Create rooms and import the roster in the dashboard; student accounts start with password `123`. Share credentials privately. Keep the manager application running throughout the contest. Another proctor may use the same manager account to join through trusted discovery.
 
@@ -27,6 +27,17 @@ npm test
 npm run build
 ```
 
+The dashboard browser regression runs after `npm run build`. Install Playwright Chromium with `npx playwright install chromium`, then run `npm run test:e2e`. Set `CHROME_PATH` only when using a separate Chromium-compatible executable.
+
+The Windows packaged cold-start regression creates disposable identities and profiles, exercises setup, login, discovery and recovery, and copies the unpacked build before use:
+
+```powershell
+$env:ICPC_QA_UNPACKED = "$(Resolve-Path apps/desktop/release-v0.2.2/win-unpacked)"
+npm run test:e2e:packaged
+```
+
+Build the unpacked app first with `npm run package -w apps/desktop` and provision a disposable public deployment manifest for test builds. The test skips when neither `ICPC_QA_UNPACKED` nor `ICPC_QA_SOURCE` is set. CI runs it on Windows with its disposable identity.
+
 The optional packaged Electron lifecycle test runs on Windows and requires a fully extracted, unpacked application directory containing `ICPC Monitoring.exe` and `resources`. It copies the application into a temporary fixture and creates separate test identities and profiles; it does not use the organizer profile. Set the path to your actual extracted directory:
 
 ```powershell
@@ -43,6 +54,8 @@ To build a portable package tied to a deployment, provision a private local iden
 npm run provision:deployment -- --user-data "$env:APPDATA/ICPC Monitoring"
 npm run package -w apps/desktop
 ```
+
+The configured build output is `apps/desktop/release-v0.2.2`. For a release, start with a fresh output directory, package, verify the resulting executable, then run `python scripts/package-release.py "apps/desktop/release-v0.2.2/ICPC Monitoring 0.2.2.exe"`. The archive script requires that executable explicitly.
 
 Packaging reads `work/public-deployment.json`; it must match the intended organizer's private identity. CI generates a disposable test identity and includes only its public manifest; CI artifacts are not the current laptop's deployment package. The macOS CI job builds packages from source; no physical macOS runtime, permission, signing or notarization validation is claimed. Windows and macOS binaries are unsigned unless separately configured.
 

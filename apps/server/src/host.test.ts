@@ -14,6 +14,19 @@ afterEach(async()=>{for(const root of roots.splice(0))await rm(root,{recursive:t
 async function fixture(){const root=await mkdtemp(join(tmpdir(),'icpc-host-'));roots.push(root);const identity=await provisionIdentity(join(root,'identity'),'Test contest');return {root,identity,config:{identityDir:join(root,'identity'),dataDir:join(root,'data'),webDist:join(root,'web'),publicDeployment:identity.publicDeployment,port:0 as const,discovery:false}};}
 function api(port:number,manifest:Awaited<ReturnType<typeof fixture>>['identity']['publicDeployment'],path:string,method='GET',body?:unknown){return new Promise<{status:number;body:any}>((resolve,reject)=>{const req=request({hostname:'127.0.0.1',port,path,method,servername:manifest.serverName,ca:manifest.caCertificatePem,rejectUnauthorized:true,headers:{'Content-Type':'application/json',Connection:'close'}},res=>{let data='';res.on('data',x=>data+=x);res.on('end',()=>resolve({status:res.statusCode!,body:JSON.parse(data)}));});req.on('error',reject);req.end(body?JSON.stringify(body):undefined);});}
 describe('embedded host',()=>{
+ it('keeps first account setup available after invalid credentials and accepts a twelve-character password',async()=>{
+  const {identity,config}=await fixture();const host=await startHost(config);
+  try{
+   await expect(host.provisionAdmin('bduc','a'.repeat(8))).rejects.toThrow('12-512');
+   await expect(host.provisionAdmin('Quản lý','a'.repeat(12))).rejects.toThrow('valid username');
+   expect(host.setupRequired).toBe(true);
+   expect((await api(host.httpsPort,identity.publicDeployment,'/api/deployment')).body.setupRequired).toBe(true);
+   expect(host.instance.store.state.users).toHaveLength(0);
+   await host.provisionAdmin('bduc','a'.repeat(12));
+   expect(host.setupRequired).toBe(false);
+   expect((await api(host.httpsPort,identity.publicDeployment,'/api/auth/login','POST',{username:'bduc',password:'a'.repeat(12)})).status).toBe(200);
+  }finally{await host.close();}
+ },30000);
  it('pins HTTPS, provisions only locally, persists admin and guards one writer',async()=>{
   const {identity,config}=await fixture();const host=await startHost(config);
   try{

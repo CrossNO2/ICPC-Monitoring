@@ -24,3 +24,26 @@ it('starts the first-frame timeout at consent even after a long pending request'
     expect((await api(`/screen/${request.id}/frame`,{capturedAt:new Date().toISOString(),jpeg},learner.token)).status).toBe(200);
   } finally {await instance.close();await rm(dataDir,{recursive:true,force:true});}
 });
+
+
+it('requires the canonical contest host on room create and update',async()=>{
+  const dataDir=await mkdtemp(join(tmpdir(),'icpc-room-host-'));
+  const instance=await createApplication({dataDir,adminPassword:'test-only-secret'});
+  try {
+    await new Promise<void>(done=>instance.server.listen(0,'127.0.0.1',done));
+    const base=`http://127.0.0.1:${(instance.server.address() as {port:number}).port}/api`;
+    const login=await fetch(base+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password:'test-only-secret'})});
+    const {token}=await login.json() as {token:string};
+    const headers={'Content-Type':'application/json',Authorization:`Bearer ${token}`};
+    const input={name:'Fixture',contestUrl:'https://codeforces.com/contest/1',startAt:'2026-01-01T00:00:00.000Z',endAt:'2026-01-02T00:00:00.000Z',allowedHosts:['codeforces.com'],allowedApps:[]};
+    for(const allowedHosts of [[],['example.com'],['www.codeforces.com']]) {
+      const rejected=await fetch(base+'/rooms',{method:'POST',headers,body:JSON.stringify({...input,allowedHosts})});
+      expect(rejected.status).toBe(400);expect((await rejected.json()).error.code).toBe('VALIDATION');
+    }
+    const created=await fetch(base+'/rooms',{method:'POST',headers,body:JSON.stringify(input)});
+    expect(created.status).toBe(201);const room=await created.json() as {id:string};
+    expect((await fetch(base+'/rooms/'+room.id,{method:'PATCH',headers,body:JSON.stringify({allowedHosts:['example.com']})})).status).toBe(400);
+    expect(instance.store.state.rooms[0].allowedHosts).toEqual(['codeforces.com']);
+    expect((await fetch(base+'/rooms/'+room.id,{method:'PATCH',headers,body:JSON.stringify({name:'Updated'})})).status).toBe(200);
+  } finally {await instance.close();await rm(dataDir,{recursive:true,force:true});}
+});

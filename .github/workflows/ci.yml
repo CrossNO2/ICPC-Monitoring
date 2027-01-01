@@ -34,9 +34,11 @@ jobs:
           cache: npm
       - run: npm install --global npm@11.18.0
       - run: npm ci
+      - run: npx playwright install chromium
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run test:e2e
       # CI identities are disposable. Only public metadata enters build resources.
       - name: Provision disposable Windows CI deployment
         if: runner.os == 'Windows'
@@ -52,12 +54,18 @@ jobs:
       - name: Package macOS x64 and arm64
         if: runner.os == 'macOS'
         run: npm run package -w apps/desktop -- --mac --x64 --arm64
+      - name: Windows packaged cold-start smoke test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ICPC_QA_UNPACKED: apps/desktop/release-v0.2.2/win-unpacked
+        run: npm run test:e2e:packaged
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
           path: |
-            apps/desktop/release/*.exe
-            apps/desktop/release/*.dmg
-            apps/desktop/release/*.zip
+            apps/desktop/release-v0.2.2/*.exe
+            apps/desktop/release-v0.2.2/*.dmg
+            apps/desktop/release-v0.2.2/*.zip
             work/public-deployment.json
           if-no-files-found: error

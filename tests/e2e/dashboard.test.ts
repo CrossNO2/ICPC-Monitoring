@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import { chromium } from 'playwright';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +13,7 @@ test('administrator creates room, imports student and updates alert in the dashb
   await new Promise<void>(resolve=>server.server.listen(0,'127.0.0.1',resolve));
   const address=server.server.address(); if(!address||typeof address==='string')throw new Error('No listener');
   const base=`http://127.0.0.1:${address.port}`; origins.push(base);
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'});
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || undefined});
   try {
     const page=await browser.newPage({viewport:{width:1440,height:900}});
     await page.goto(base);
@@ -41,6 +41,7 @@ test('administrator creates room, imports student and updates alert in the dashb
     await expect.poll(async()=>page.locator('.alert-card').getByText('QA Student').isVisible()).toBe(true);
     await page.getByLabel('Trạng thái').selectOption('resolved');
     await expect.poll(async()=>page.getByLabel('Trạng thái').inputValue()).toBe('resolved');
+    await mkdir('reports/tests', { recursive: true });
     await page.screenshot({path:'reports/tests/dashboard.png',fullPage:true});
   } finally {await browser.close();await server.close();await rm(dir,{recursive:true,force:true});}
 },30000);

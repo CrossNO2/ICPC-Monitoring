@@ -14,6 +14,8 @@ import {DeploymentClient,readDeployment,HttpError} from './tls-trust';
 import {Discovery} from './discovery';
 import {ReconnectSupervisor} from './reconnect';
 import {Host} from './host';
+import {credentials} from './credentials';
+import {ContestNavigation} from './contest-navigation';
 import {deploymentQueuePath,readDeploymentQueue,acknowledgeQueue} from './offline-queue';
 import {managerRequest} from './manager-policy';
 import type {PublicDeployment} from '@icpc/shared';
@@ -22,6 +24,7 @@ import type {User, Room, MonitoringEvent, ScreenRequest} from '@icpc/shared';
 
 let window: BrowserWindow;
 let browser: WebContentsView | undefined;
+let contestNavigation=new ContestNavigation(),contestVisible=true;
 let studentAuthenticating=false,studentCleanup:Promise<void>=Promise.resolve();
 let token = '', base = '', user: User | undefined, room: Room | undefined;
 let socket: WebSocket | undefined, connected = false, reconnect: NodeJS.Timeout | undefined;
@@ -73,10 +76,17 @@ const managerSupervisor=new ReconnectSupervisor(async current=>{
 
 function stopCapture(){if(captureTimer)clearInterval(captureTimer);if(captureExpiry)clearTimeout(captureExpiry);captureExpiry=undefined;captureTimer=undefined;selectedSource='';sourceIds.clear();sourceRequestId='';notify();}
 async function captureFrame(){if(captureBusy||!request||!captureTimer||Date.now()-lastCaptureAck<1000)return;if(Date.now()>=captureDeadline){stopCapture();return;}captureBusy=true;const id=request.id;try{const sources=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:1280,height:720}});const source=sources.find(s=>s.id===selectedSource);if(!source||source.thumbnail.isEmpty())throw new Error('Không thể đọc màn hình đã chọn.');let thumb=source.thumbnail;const size=thumb.getSize();if(size.width>1280||size.height>720)thumb=thumb.resize({width:Math.floor(size.width*Math.min(1280/size.width,720/size.height)),height:Math.floor(size.height*Math.min(1280/size.width,720/size.height))});let jpeg=thumb.toJPEG(65);for(const quality of [45,25,10]){if(jpeg.length<=200*1024)break;jpeg=thumb.toJPEG(quality);}if(jpeg.length>200*1024)throw new Error('Ảnh vượt giới hạn kích thước.');if(!captureTimer||request?.id!==id)return;await api(`/screen/${id}/frame`,'POST',{capturedAt:new Date().toISOString(),jpeg:jpeg.toString('base64')});lastCaptureAck=Date.now();}catch(error){stopCapture();notify({error:(error as Error).message});void api(`/screen/${id}/stop`,'POST',{reason:`failed: ${(error as Error).message}`}).catch(()=>{});}finally{captureBusy=false;}}
-function bounds(){if(!browser)return;const [width,height]=window.getContentSize();browser.setBounds({x:0,y:242,width,height:Math.max(0,height-242)});browser.setVisible(currentTab==='contest');}
-function openContest(){if(!room||!browser)return;const hosts=room.allowedHosts.length?room.allowedHosts:['codeforces.com'];if(allowedNavigation(room.contestUrl,hosts))void browser.webContents.loadURL(room.contestUrl).catch(()=>notify({error:'Không thể tải Codeforces. Kiểm tra kết nối mạng.'}));}
-function block(url:string){event('navigation.blocked',{destination:redactNavigationTarget(url)});notify({error:'Đã chặn địa chỉ ngoài danh sách cho phép. Quay lại trang thi.'});if(browser&&room&&browser.webContents.getURL()!==room.contestUrl)openContest();}
+function bounds(){if(!browser)return;const [width,height]=window.getContentSize();browser.setBounds({x:0,y:242,width,height:Math.max(0,height-242)});browser.setVisible(currentTab==='contest'&&contestVisible);}
+function openContest(){
+  if(!room||!browser)return;
+  const result=contestNavigation.apply(room,browser.webContents,()=>notify({error:'Không thể tải Codeforces. Kiểm tra kết nối mạng.'}));
+  contestVisible=result.visible;bounds();
+  if(result.error)notify({error:result.error});
+  else if(result.changed)notify({error:'Giám thị đã đổi cuộc thi. Trang thi mới đang được mở.'});
+}
+function block(url:string){event('navigation.blocked',{destination:redactNavigationTarget(url)});notify({error:'Đã chặn địa chỉ ngoài danh sách cho phép. Quay lại trang thi.'});if(browser&&room&&!allowedNavigation(browser.webContents.getURL(),room.allowedHosts.length?room.allowedHosts:['codeforces.com']))openContest();}
 function createContest(){
+  contestNavigation=new ContestNavigation();contestVisible=true;
   const partition=session.fromPartition('persist:codeforces');
   partition.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));partition.setPermissionCheckHandler(()=>false);partition.on('will-download',event=>event.preventDefault());
   partition.webRequest.onBeforeRequest((details,callback)=>{const navigation=details.resourceType==='mainFrame'||details.resourceType==='subFrame';const denied=navigation&&!allowedNavigation(details.url,room?.allowedHosts.length?room.allowedHosts:['codeforces.com']);callback({cancel:denied});if(denied)block(details.url);});
@@ -139,7 +149,6 @@ const managerUrl=()=>pathToFileURL(join(webRoot(),'index.html')).href;
 function managerState(){return {phase,user:managerUser,error:managerError||undefined,connection:managerConnection};}
 function managerEvent(type:string,data:unknown={}){managerWindow?.webContents.send('manager:event',{type,data,at:new Date().toISOString()});}
 function setPhase(value:string,error=''){phase=value;managerError=error;managerEvent('state',managerState());}
-function credentials(value:any){if(!value||typeof value.username!=='string'||typeof value.password!=='string'||!value.username.trim()||value.username.length>100||value.password.length>256||!value.password)throw new Error('Thông tin đăng nhập không hợp lệ.');return {username:value.username,password:value.password};}
 async function startHost(){setPhase('starting');const selected=managerDeployment||deployment;host=new Host(app.isPackaged?join(process.resourcesPath,'host/server.cjs'):join(__dirname,'../../server/dist/host/server.cjs'),join(app.getPath('userData'),'deployments',selected.deploymentId),webRoot(),selected,error=>{setPhase('error',error);managerEvent('disconnected');});try{const ready=await host.start();managerClient=new DeploymentClient(selected,{address:'127.0.0.1',port:ready.httpsPort});await managerClient.probe();managerConnection={state:'reconnecting'};managerEvent('connection.update',managerConnection);setPhase(ready.setupRequired?'setup':managerToken?'ready':'login');}catch(e){setPhase('error',`${(e as Error).message} Máy này cần danh tính riêng khớp gói triển khai. Hãy dùng máy tổ chức; triển khai mới cần tạo và xuất gói công khai mới.`);}}
 async function initializeRoles(){
   try{managerDeployment=await readDeployment(join(app.getPath('userData'),'manager-deployment.json'));}catch{}
@@ -150,7 +159,7 @@ async function initializeRoles(){
     if(method==='state')return managerState();
     if(method==='exportPackage'){if(managerRole!=='host'||!app.isPackaged||!process.env.PORTABLE_EXECUTABLE_FILE)throw new Error('Xuất gói từ ứng dụng đã đóng gói trên máy quản lý.');const selected=managerDeployment||deployment;const target=await dialog.showSaveDialog(managerWindow,{title:'Xuất gói thí sinh công khai',defaultPath:'ICPC-Student.zip',filters:[{name:'ZIP',extensions:['zip']}]});if(target.canceled||!target.filePath)return {ok:true,cancelled:true};await new Promise<void>((resolve,reject)=>{const zip=new ZipFile(),out=createWriteStream(target.filePath!);out.on('error',reject);out.on('close',resolve);zip.outputStream.on('error',reject);zip.outputStream.pipe(out);zip.addFile(portableExe(),basename(portableExe()));zip.addBuffer(Buffer.from(JSON.stringify(selected,null,2)),'deployment.json');zip.end();});return {ok:true,cancelled:false};}
     if(method==='retry'){if(managerToken){managerSocket?.close();managerSupervisor.start();return {ok:true};}if(managerRole==='host'){if(!host?.child)await startHost();else{await managerClient?.probe();managerConnection={state:'reconnecting'};managerEvent('connection.update',managerConnection);setPhase('login');}}else{await discovery.search();managerConnection={state:discovery.list().length?'reconnecting':'not-found'};managerEvent('connection.update',managerConnection);setPhase('login');}return {ok:true};}
-    if(method==='setupAdmin'){if(managerRole!=='host'||phase!=='setup'||!host)throw new Error('Setup unavailable');const setupEpoch=managerEpoch;const c=credentials(value);await host.provision(c.username,c.password);if(setupEpoch!==managerEpoch)throw new Error('Thiết lập đã hủy');setPhase('login');return {ok:true};}
+    if(method==='setupAdmin'){if(managerRole!=='host'||phase!=='setup'||!host)throw new Error('Setup unavailable');const setupEpoch=managerEpoch;const c=credentials(value,true);await host.provision(c.username,c.password);if(setupEpoch!==managerEpoch)throw new Error('Thiết lập đã hủy');setPhase('login');return {ok:true};}
     if(method==='login'){if(managerAuthenticating)throw new Error('Đang đăng nhập');managerAuthenticating=true;try{const loginEpoch=managerEpoch;if(managerToken)throw new Error('Already logged in');const c=credentials(value);if(managerRole==='join')managerClient=discovery.get();if(!managerClient)throw new Error('Máy chủ chưa sẵn sàng');await managerClient.probe();if(loginEpoch!==managerEpoch)throw new Error('Phiên đăng nhập đã hủy');const loginClient=managerClient;const auth=await loginClient.request('/api/auth/login','POST',c);if(loginEpoch!==managerEpoch){await loginClient.request('/api/auth/logout','POST',undefined,auth.token).catch(()=>{});throw new Error('Phiên đăng nhập đã hủy');}if(auth.user.role!=='admin'){await managerClient.request('/api/auth/logout','POST',undefined,auth.token).catch(()=>{});throw new Error('Cần tài khoản quản lý');}managerToken=auth.token;managerUser=auth.user;setPhase('ready');managerSupervisor.start();return {user:managerUser};}finally{managerAuthenticating=false;}}
     if(method==='logout'){managerSupervisor.stop();managerEpoch++;if(managerToken)await managerClient?.request('/api/auth/logout','POST',undefined,managerToken).catch(()=>{});managerToken='';managerUser=undefined;managerSocket?.close();setPhase('login');return {ok:true};}
     if(!managerToken||!managerClient)throw new Error('Chưa đăng nhập');const r=managerRequest(value),requestToken=managerToken,epoch=managerEpoch;try{return await managerClient.request(r.path,r.method,r.body,requestToken);}catch(error){if(invalidSession(error)&&epoch===managerEpoch&&requestToken===managerToken)expireManager();throw error;}

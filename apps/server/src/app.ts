@@ -16,7 +16,7 @@ function fail(status:number,code:string,message:string):never {throw new HttpErr
 const text=z.string().trim().min(1).max(160);
 const handle=z.string().trim().max(64).regex(/^[a-zA-Z0-9_.-]*$/);
 const date=z.string().datetime();
-const roomFields={name:text,contestUrl:z.string().max(300).refine(value=>{try{contestRef(value);return true;}catch{return false;}},'Use a canonical HTTPS Codeforces contest URL'),startAt:date,endAt:date,allowedHosts:z.array(z.string().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/)).max(50),allowedApps:z.array(text).max(100)};
+const roomFields={name:text,contestUrl:z.string().max(300).refine(value=>{try{contestRef(value);return true;}catch{return false;}},'Use a canonical HTTPS Codeforces contest URL'),startAt:date,endAt:date,allowedHosts:z.array(z.string().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/)).max(50).refine(hosts=>hosts.includes('codeforces.com'),'Allowed hosts must include codeforces.com'),allowedApps:z.array(text).max(100)};
 const roomSchema=z.object(roomFields).strict();
 const eventSchema=z.object({id:z.string().uuid(),kind:z.string().min(1).max(64),at:date,details:z.record(z.string(),z.unknown()).refine(x=>JSON.stringify(x).length<=8192,'Event details too large')}).strict();
 type Auth={user:StoredUser;session:Session};
