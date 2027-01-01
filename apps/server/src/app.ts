@@ -10,6 +10,7 @@ import { z, ZodError } from 'zod';
 import type { User, Room, Student, Presence, ScreenRequest, MonitoringEvent } from '@icpc/shared';
 import { Store, publicUser, hashPassword, checkPassword, audit, digest, now, id, type Session, type StoredUser, type State } from './store';
 import { CfService, contestRef } from './cf';
+import { ExitCodes } from './exit-codes';
 
 class HttpError extends Error {constructor(readonly status:number,readonly code:string,message:string){super(message);}}
 function fail(status:number,code:string,message:string):never {throw new HttpError(status,code,message);}
@@ -39,6 +40,7 @@ export async function createApplication(options:ServerOptions={}) {
   const activatedAt=new Map<string,number>();
   const peers=new Set<Peer>();
   const loginAttempts=new Map<string,{count:number;until:number}>();
+  const exitCodes=new ExitCodes();
   const heartbeatTimeout=options.heartbeatTimeoutMs??30000;
   let sweepRunning=false;
   function authenticate(token:string):Auth {
@@ -140,6 +142,13 @@ export async function createApplication(options:ServerOptions={}) {
     });res.status(201).json({students:users,initialPassword:'123'});
   }));
   app.get('/api/students',admin,(req,res)=>res.json(store.state.users.filter(u=>u.role==='student'&&(!req.query.roomId||u.roomId===req.query.roomId)).map(student)));
+  app.post('/api/admin/students/:id/exit-code',admin,route(async(req,res)=>{
+    const studentId=z.string().uuid().parse(req.params.id);
+    if(!store.state.users.some(user=>user.id===studentId&&user.role==='student'))fail(404,'NOT_FOUND','Student not found');
+    const {user,session}=auth(res);
+    await store.mutate(state=>audit(state,user.id,session.id,'student.exit_code.issue',studentId));
+    res.json(exitCodes.issue(studentId));
+  }));
   app.get('/api/alerts',admin,(req,res)=>res.json(store.state.alerts.filter(a=>!req.query.roomId||a.roomId===req.query.roomId)));
   app.patch('/api/alerts/:id',admin,route(async(req,res)=>{
     const {status}=z.object({status:z.enum(['open','acknowledged','in_progress','resolved'])}).strict().parse(req.body);const {user,session}=auth(res);
@@ -147,6 +156,14 @@ export async function createApplication(options:ServerOptions={}) {
   }));
   app.get('/api/audit',admin,(_req,res)=>res.json(store.state.audit));
   app.get('/api/student/config',learner,(_req,res)=>{const user=auth(res).user;const room=store.state.rooms.find(r=>r.id===user.roomId);if(!room)return res.status(404).json({error:{code:'NOT_FOUND',message:'Assigned room not found'}});res.json({user:publicUser(user),room});});
+  app.post('/api/student/exit',learner,route(async(req,res)=>{
+    const {code}=z.object({code:z.string().regex(/^\d{6}$/)}).strict().parse(req.body);
+    const {user,session}=auth(res);const result=exitCodes.consume(user.id,code);
+    if(result==='locked')fail(429,'EXIT_CODE_LOCKED','Too many incorrect attempts; ask an administrator for a new exit code');
+    if(result!=='accepted')fail(400,'INVALID_EXIT_CODE','Exit code is invalid or expired');
+    await store.mutate(state=>audit(state,user.id,session.id,'student.exit',user.id));
+    res.json({ok:true});
+  }));
   app.patch('/api/student/profile',learner,route(async(req,res)=>{
     const patch=z.object({handle:handle.optional(),seat:z.string().trim().max(64).optional()}).strict().parse(req.body);
     const user=await store.mutate(state=>{const user=state.users.find(u=>u.id===auth(res).user.id)!;Object.assign(user,patch);return user;});broadcast('student.updated',student(user));res.json(publicUser(user));
@@ -233,6 +250,7 @@ export async function createApplication(options:ServerOptions={}) {
   async function sweep() {
     if(sweepRunning)return;sweepRunning=true;
     try {
+      exitCodes.sweep();
       for(const [studentId,value]of presence)if(value.online&&Date.now()-Date.parse(value.lastSeenAt!)>heartbeatTimeout)await markOffline(studentId,'Heartbeat timeout');
       stopScreens(s=>Date.parse(s.expiresAt)<=Date.now(),'Screen preview expired','expired');
       stopScreens(s=>s.status==='active'&&Date.now()-(lastFrames.get(s.id)??activatedAt.get(s.id)??Date.now())>15000,'No screen frames received','failed');

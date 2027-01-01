@@ -29,6 +29,11 @@ test('process detection leaves candidate workspace unchanged without actions or 
   update({...state,detected});
   assert.equal(snapshot(),before);assert.deepEqual(calls,beforeCalls);
   assert.match(element('inventory').textContent,/Chỉ khớp tên đã biết/);
+  update({...state,exitRequest:{action:'quit',busy:false,emergencyAvailable:true}});
+  assert.equal(calls.at(-1),'popup');assert.equal(element('exit-emergency').hidden,false);
+  element('exit-code').value='123456';
+  update({...state,exitRequest:null});
+  assert.equal(element('exit-code').value,'');
   update({...state,error:'Unrelated connection error'});
   assert.equal(element('error').textContent,'Unrelated connection error');assert.equal(element('error').hidden,false);
 });

@@ -1,7 +1,7 @@
 {
   "name": "@icpc/server",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "scripts": {
     "dev": "cd ../.. && tsx watch apps/server/src/index.ts",
@@ -12,7 +12,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@icpc/shared": "0.2.2",
+    "@icpc/shared": "0.2.3",
     "express": "^4.21.2",
     "ws": "^8.18.0",
     "zod": "^4.6.7",

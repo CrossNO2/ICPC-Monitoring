@@ -10,13 +10,13 @@ root = Path(__file__).resolve().parent.parent
 if len(sys.argv) != 2:
     sys.exit('Usage: python scripts/package-release.py <freshly-built-portable-exe>')
 exe = Path(sys.argv[1]).resolve()
-if not exe.is_file() or exe.name != 'ICPC Monitoring 0.2.2.exe':
-    sys.exit('Expected the freshly built ICPC Monitoring 0.2.2.exe')
+if not exe.is_file() or exe.name != 'ICPC Monitoring 0.2.3.exe':
+    sys.exit('Expected the freshly built ICPC Monitoring 0.2.3.exe')
 manifest = root / 'work/public-deployment.json'
 guide = root / 'docs/release-windows-vi.md'
-outdir = root / 'work/release-v0.2.2'
+outdir = root / 'work/release-v0.2.3'
 outdir.mkdir(parents=True, exist_ok=True)
-archive = outdir / 'ICPC-Monitoring-0.2.2-Windows.zip'
+archive = outdir / 'ICPC-Monitoring-0.2.3-Windows.zip'
 
 
 def digest(path):

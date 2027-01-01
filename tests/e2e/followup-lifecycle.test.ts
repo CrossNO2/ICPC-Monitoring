@@ -1,3 +1,5 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import { test, expect } from 'vitest';
 import { _electron as electron } from 'playwright';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -14,6 +16,9 @@ test.skipIf(!process.env.ICPC_QA_LIFECYCLE || !process.env.ICPC_QA_UNPACKED)('of
   const appDir = join(root, 'app');
   const profile = join(root, 'manager');
   const studentProfile = join(root, 'student');
+  let startupReady=false;
+  const startupStderr:string[]=[];
+  const fixturePids:number[]=[];
   let manager: Awaited<ReturnType<typeof electron.launch>> | undefined;
   let student: Awaited<ReturnType<typeof electron.launch>> | undefined;
   let joining: Awaited<ReturnType<typeof electron.launch>> | undefined;
@@ -36,10 +41,14 @@ test.skipIf(!process.env.ICPC_QA_LIFECYCLE || !process.env.ICPC_QA_UNPACKED)('of
     const identity = await provisionIdentity(identityDir, 'QA test room');
     await cp(identityDir, join(profile, 'deployments', identity.publicDeployment.deploymentId, 'identity'), { recursive: true });
     await writeFile(source ? join(root, 'work/public-deployment.json') : join(appDir, 'resources', 'deployment.json'), JSON.stringify(identity.publicDeployment));
+    if(!source)await writeFile(join(appDir,'deployment.json'),JSON.stringify(identity.publicDeployment));
     const executablePath = source ? resolve('node_modules/electron/dist/electron.exe') : join(appDir, 'ICPC Monitoring.exe');
     const args = source ? [join(root, 'apps/desktop')] : [];
     const env = { ...process.env, PATH: join(process.env.SystemRoot || 'C:\\Windows', 'System32'), ICPC_PROFILE_DIR: profile };
+    // The copied fixture must never inherit a portable launcher's external manifest.
+    delete env.PORTABLE_EXECUTABLE_FILE;delete env.PORTABLE_EXECUTABLE_DIR;
     joining = await electron.launch({ executablePath, args, cwd: root, env: { ...env, ICPC_PROFILE_DIR: join(root, 'joining') }, timeout: 30000 });
+    fixturePids.push(await joining.evaluate(()=>process.pid));
     const joinRole = await joining.firstWindow();
     const joinWindowPromise = joining.waitForEvent('window');
     await joinRole.getByRole('button', { name: /giám thị|tham gia/i }).click();
@@ -47,11 +56,14 @@ test.skipIf(!process.env.ICPC_QA_LIFECYCLE || !process.env.ICPC_QA_UNPACKED)('of
     await expect.poll(() => joinDashboard.getByText('Chưa tìm thấy quản lý').isVisible(), { timeout: 30000 }).toBe(true);
     expect(await joinDashboard.locator('input').count()).toBe(0);
     manager = await electron.launch({ executablePath, args, cwd: root, env, timeout: 30000 });
+    fixturePids.push(await manager.evaluate(()=>process.pid));
+    manager.process().stderr?.on('data',chunk=>{if(!startupReady&&startupStderr.length<20)startupStderr.push(String(chunk).slice(0,2000));});
     const role = await manager.firstWindow();
     const nextWindow = manager.waitForEvent('window');
     await role.getByRole('button', { name: 'Quản lý · Mở máy chủ' }).click();
     const dashboard = await nextWindow;
     await expect.poll(() => dashboard.getByText('Tạo tài khoản quản trị').isVisible(), { timeout: 30000 }).toBe(true);
+    startupReady=true;
     await dashboard.getByLabel('Tên đăng nhập').fill('qa.manager');
     await dashboard.getByLabel('Mật khẩu').fill('temporary qa password 2026');
     await dashboard.getByRole('button', { name: 'Tạo tài khoản', exact: false }).click();
@@ -68,6 +80,7 @@ test.skipIf(!process.env.ICPC_QA_LIFECYCLE || !process.env.ICPC_QA_UNPACKED)('of
     await dashboard.getByRole('button', { name: 'Nhập danh sách' }).click();
     await expect.poll(() => dashboard.getByText('Đã tạo 1 tài khoản.').isVisible()).toBe(true);
     student = await electron.launch({ executablePath, args, cwd: root, env: { ...env, ICPC_PROFILE_DIR: studentProfile }, timeout: 30000 });
+    fixturePids.push(await student.evaluate(()=>process.pid));
     const learner = await student.firstWindow();
     await learner.getByRole('button', { name: 'Thí sinh', exact: true }).click();
     await expect.poll(() => learner.locator('#login-form').isVisible(), { timeout: 30000 }).toBe(true);
@@ -133,11 +146,37 @@ test.skipIf(!process.env.ICPC_QA_LIFECYCLE || !process.env.ICPC_QA_UNPACKED)('of
     const newView = await student.evaluate(({ BrowserWindow }) => (BrowserWindow.getAllWindows().flatMap(w => w.contentView.children).find((v: any) => v.webContents) as any)?.webContents.id);
     expect(newView).toBeTruthy();
     expect(newView).not.toBe(oldView);
+    await learner.locator('#logout').click();
+    await expect.poll(()=>learner.locator('#exit-dialog').isVisible()).toBe(true);
+    await learner.locator('#exit-cancel').click();
+    await expect.poll(()=>learner.locator('#exit-dialog').isVisible()).toBe(false);
+    expect((await learner.evaluate(async()=>(window as any).contest.state())).user.role).toBe('student');
+    await learner.locator('#logout').click();
+    const approval=await dashboard.evaluate(async()=>{
+      const bridge=(window as any).icpcManager;
+      const owner=(await bridge.request({method:'GET',path:'/api/students'})).find((item:any)=>item.username==='qa.student');
+      return bridge.request({method:'POST',path:`/api/admin/students/${owner.id}/exit-code`});
+    });
+    await learner.locator('#exit-code').fill(approval.code);
+    await learner.locator('#exit-submit').click();
+    await expect.poll(()=>learner.locator('#login-form').isVisible()).toBe(true);
+    expect((await learner.evaluate(async()=>(window as any).contest.state())).user).toBeFalsy();
+
+  } catch(error) {
+    if(!startupReady&&manager){
+      const windows=await Promise.all(manager.windows().map(async page=>({url:page.url(),text:await page.locator('body').innerText({timeout:2000}).catch(()=>'(unavailable)')})));
+      console.error('Isolated fixture startup diagnostics',JSON.stringify({windows,stderr:startupStderr}));
+    }
+    throw error;
   } finally {
     browser?.stop(); bonjour.destroy();
-    await joining?.close().catch(() => {});
-    await student?.close().catch(() => {});
-    await manager?.close().catch(() => {});
+    // Terminate exact fixture-owned Electron main PIDs, including their child processes.
+    // ElectronApplication.process() can identify a launcher instead of the packaged main process.
+    for(const pid of fixturePids.reverse()){
+      if(process.platform==='win32')await promisify(execFile)('taskkill',['/PID',String(pid),'/T','/F'],{windowsHide:true,timeout:10000}).catch(()=>{});
+      else try{process.kill(pid,'SIGKILL');}catch{}
+    }
+
     const tempPrefix = resolve(tmpdir(), 'icpc-packaged-qa-');
     if (!resolve(root).startsWith(tempPrefix)) throw new Error('Refusing to remove a path outside the fixture temp prefix');
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });

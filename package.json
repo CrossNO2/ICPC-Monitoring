@@ -1,7 +1,7 @@
 {
   "name": "icpc-monitoring",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.2.3",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -11,7 +11,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present && vitest run tests/integration tests/dependencies",
     "build": "npm run build --workspaces --if-present",
-    "test:e2e": "vitest run tests/e2e/dashboard.test.ts tests/e2e/client-regressions.test.ts",
+    "test:e2e": "vitest run tests/e2e/dashboard.test.ts tests/e2e/client-regressions.test.ts tests/e2e/exit-code-panel.test.ts",
     "test:e2e:lifecycle": "vitest run tests/e2e/followup-lifecycle.test.ts",
     "provision:deployment": "tsx scripts/provision-deployment.ts",
     "test:e2e:packaged": "vitest run tests/e2e/zero-config-packaged.test.ts"
